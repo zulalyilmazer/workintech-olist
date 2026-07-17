@@ -142,7 +142,36 @@ class Seller:
         'seller_id', 'share_of_five_stars', 'share_of_one_stars', 'review_score'
         """
 
-        pass  # YOUR CODE HERE
+        reviews = self.data["order_reviews"][["order_id", "review_score"]]
+        order_items = self.data["order_items"][["order_id", "seller_id"]]
+        seller_reviews = order_items.merge(reviews, on="order_id")
+
+        seller_reviews["is_five_star"] = (
+            seller_reviews["review_score"] == 5
+        ).astype(int)
+
+        seller_reviews["is_one_star"] = (
+            seller_reviews["review_score"] == 1
+        ).astype(int)
+
+        seller_reviews['cost_of_reviews'] = seller_reviews["review_score"].map({
+            1: 100,
+            2: 50,
+            3: 40,
+            4: 0,
+            5: 0
+        })
+
+        result = seller_reviews.groupby("seller_id").agg(
+            share_of_five_stars=("is_five_star", "mean"),
+            share_of_one_stars=("is_one_star", "mean"),
+            review_score=("review_score", "mean"),
+            cost_of_reviews=("cost_of_reviews", "sum")
+        ).reset_index()
+
+
+
+        return result
 
     def get_training_data(self):
         """
@@ -168,5 +197,13 @@ class Seller:
         if self.get_review_score() is not None:
             training_set = training_set.merge(self.get_review_score(),
                                               on='seller_id')
+            training_set["revenues"] = (
+                training_set["sales"] * 0.10
+                + training_set["months_on_olist"] * 80
+            )
+            training_set["profits"] = (
+                training_set["revenues"]
+              - training_set["cost_of_reviews"]
+            )
 
         return training_set
