@@ -108,7 +108,82 @@ class Order:
         )
 
     def get_distance_seller_customer(self):
-        pass
+
+        order_items = self.data["order_items"].copy()
+        orders = self.data["orders"].copy()
+        sellers = self.data["sellers"].copy()
+        customers = self.data["customers"].copy()
+        geolocation = self.data["geolocation"].copy()
+
+        geo = (
+            geolocation
+            .groupby("geolocation_zip_code_prefix")[
+                ["geolocation_lat", "geolocation_lng"]
+            ]
+            .mean()
+            .reset_index()
+        )
+
+        sellers = sellers.merge(
+            geo,
+            left_on="seller_zip_code_prefix",
+            right_on="geolocation_zip_code_prefix",
+            how="left"
+        ).rename(columns={
+            "geolocation_lat": "seller_lat",
+            "geolocation_lng": "seller_lng"
+        })
+
+        customers = customers.merge(
+            geo,
+            left_on="customer_zip_code_prefix",
+            right_on="geolocation_zip_code_prefix",
+            how="left"
+        ).rename(columns={
+            "geolocation_lat": "customer_lat",
+            "geolocation_lng": "customer_lng"
+        })
+
+        distance_data = order_items[
+            ["order_id", "seller_id"]
+        ].merge(
+            sellers[["seller_id", "seller_lat", "seller_lng"]],
+            on="seller_id",
+            how="left"
+        )
+
+        distance_data = distance_data.merge(
+            orders[["order_id", "customer_id"]],
+            on="order_id",
+            how="left"
+        )
+
+        distance_data = distance_data.merge(
+            customers[
+                ["customer_id", "customer_lat", "customer_lng"]
+            ],
+            on="customer_id",
+            how="left"
+        )
+
+        distance_data["distance_seller_customer"] = (
+            distance_data.apply(
+                lambda row: haversine_distance(
+                    row["seller_lng"],
+                    row["seller_lat"],
+                    row["customer_lng"],
+                    row["customer_lat"]
+                ),
+                axis=1
+            )
+        )
+
+        return (
+            distance_data
+            .groupby("order_id")["distance_seller_customer"]
+            .mean()
+            .reset_index()
+        )
 
     def get_training_data(
         self,
