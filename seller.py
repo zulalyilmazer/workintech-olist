@@ -169,8 +169,6 @@ class Seller:
             cost_of_reviews=("cost_of_reviews", "sum")
         ).reset_index()
 
-
-
         return result
 
     def get_training_data(self):
